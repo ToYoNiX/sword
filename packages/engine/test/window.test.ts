@@ -107,6 +107,33 @@ describe('windowSchema', () => {
     expect(errors(overlapping)).toEqual(['parts must not overlap']);
   });
 
+  it('keeps a task clear of a window next to it, at any depth', () => {
+    const at = (time: string) => `2026-11-29T${time}:00Z`;
+    // A day, holding an afternoon, holding a study block with a task next to a free window.
+    const day = (task: object) => ({
+      start: at('05:00'),
+      end: at('21:00'),
+      parts: [
+        {
+          start: at('12:00'),
+          end: at('17:00'),
+          parts: [
+            {
+              start: at('13:00'),
+              end: at('16:00'),
+              parts: [task, { start: at('14:00'), end: at('15:00'), parts: [{ start: at('14:00'), end: at('14:30'), busy: true }] }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(errors(day({ start: at('13:00'), end: at('14:00'), busy: true }))).toEqual([]);
+    const result = windowSchema.safeParse(day({ start: at('13:30'), end: at('14:15'), busy: true }));
+    expect(result.error?.issues.map(({ message, path }) => ({ message, path }))).toEqual([
+      { message: 'parts must not overlap', path: ['parts', 0, 'parts', 0, 'parts'] },
+    ]);
+  });
+
   it('checks parts at every depth', () => {
     const deep = {
       start: '2026-11-29T05:00:00Z',

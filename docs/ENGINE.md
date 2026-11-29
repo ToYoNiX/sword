@@ -8,15 +8,28 @@ its time model. How tasks are fitted into time comes later.
 The engine has one way to describe time: a **window**. A window has:
 
 - a **start** and an **end**
-- optional **busy** parts: the stretches inside it that occupy your time
+- **busy**: whether it occupies your time
+- optional **parts**: smaller windows inside it
 
-For example, Asr is a window from the adhan until Maghrib, with a busy part
-for the time you actually spend praying:
+A busy window has no parts. A free window's parts lie inside it and don't
+overlap each other. Each part is a window too, so it can be busy or have
+parts of its own.
+
+For example, Asr is a free window from the adhan until Maghrib, with a busy
+part for the time you actually spend praying:
 
 ```
-prayer.asr
-  window: 15:47 ──────────────────────────── 18:21
-  busy:   15:47 ── 16:07
+prayer.asr        15:47 ──────────────────────────── 18:21
+  praying (busy)  15:47 ── 16:07
+```
+
+Work hours with a lunch break are a free window with two busy parts. The
+break is the gap between them:
+
+```
+work              09:00 ──────────────────────────── 17:00
+  morning (busy)  09:00 ──────── 12:00
+  afternoon (busy)                     13:00 ─────── 17:00
 ```
 
 The original version called these *anchors*. In the rewrite they're
@@ -31,8 +44,8 @@ they're all windows, handled by the same code:
 | A prayer | Adhan to the next prayer, busy while praying |
 | A day | Its own start and end, e.g. Fajr until an hour after Isha |
 | A day part | A smaller window, e.g. afternoon 12:00–17:00 |
-| Work hours | 09:00–17:00, all of it busy |
-| A meeting | Its start to its end, all of it busy |
+| Work hours | 09:00–17:00 |
+| A meeting | Its start to its end |
 | A sprint | Its first day to its last day |
 
 Nothing in the engine is special-cased by kind. A day is a window like any

@@ -4,7 +4,7 @@ import { windowSchema } from '../src/window.ts';
 const asr = {
   start: '2026-11-29T15:47:00+02:00',
   end: '2026-11-29T18:21:00+02:00',
-  busy: [{ start: '2026-11-29T15:47:00+02:00', end: '2026-11-29T16:07:00+02:00' }],
+  parts: [{ start: '2026-11-29T15:47:00+02:00', end: '2026-11-29T16:07:00+02:00', busy: true }],
 };
 
 /** The messages of a failed parse. */
@@ -18,30 +18,34 @@ describe('windowSchema', () => {
     const window = windowSchema.parse(asr);
     expect(window.start.equals(Temporal.Instant.from('2026-11-29T13:47:00Z'))).toBe(true);
     expect(window.end.equals(Temporal.Instant.from('2026-11-29T16:21:00Z'))).toBe(true);
-    expect(window.busy).toHaveLength(1);
+    expect(window.busy).toBe(false);
+    expect(window.parts).toHaveLength(1);
+    expect(window.parts[0]?.busy).toBe(true);
   });
 
-  it('has no busy parts when none are given', () => {
-    expect(windowSchema.parse({ start: asr.start, end: asr.end }).busy).toEqual([]);
+  it('is free with no parts when none are given', () => {
+    const window = windowSchema.parse({ start: asr.start, end: asr.end });
+    expect(window.busy).toBe(false);
+    expect(window.parts).toEqual([]);
   });
 
-  it('sorts busy parts by start', () => {
+  it('sorts parts by start', () => {
     const window = windowSchema.parse({
       start: '2026-11-29T09:00:00Z',
       end: '2026-11-29T17:00:00Z',
-      busy: [
+      parts: [
         { start: '2026-11-29T13:00:00Z', end: '2026-11-29T14:00:00Z' },
         { start: '2026-11-29T09:00:00Z', end: '2026-11-29T10:00:00Z' },
       ],
     });
-    expect(window.busy.map((part) => part.start.toString())).toEqual(['2026-11-29T09:00:00Z', '2026-11-29T13:00:00Z']);
+    expect(window.parts.map((part) => part.start.toString())).toEqual(['2026-11-29T09:00:00Z', '2026-11-29T13:00:00Z']);
   });
 
-  it('allows busy parts that touch', () => {
+  it('allows parts that touch', () => {
     const touching = {
       start: '2026-11-29T09:00:00Z',
       end: '2026-11-29T17:00:00Z',
-      busy: [
+      parts: [
         { start: '2026-11-29T09:00:00Z', end: '2026-11-29T10:00:00Z' },
         { start: '2026-11-29T10:00:00Z', end: '2026-11-29T11:00:00Z' },
       ],
@@ -49,9 +53,28 @@ describe('windowSchema', () => {
     expect(errors(touching)).toEqual([]);
   });
 
+  it('nests windows inside windows', () => {
+    const day = {
+      start: '2026-11-29T05:00:00Z',
+      end: '2026-11-29T21:00:00Z',
+      parts: [
+        {
+          start: '2026-11-29T09:00:00Z',
+          end: '2026-11-29T17:00:00Z',
+          parts: [
+            { start: '2026-11-29T09:00:00Z', end: '2026-11-29T12:00:00Z', busy: true },
+            { start: '2026-11-29T13:00:00Z', end: '2026-11-29T17:00:00Z', busy: true },
+          ],
+        },
+      ],
+    };
+    const work = windowSchema.parse(day).parts[0];
+    expect(work?.parts.map((part) => part.busy)).toEqual([true, true]);
+  });
+
   it('rejects times without an offset', () => {
     expect(errors({ start: '2026-11-29T15:47:00', end: asr.end })).toHaveLength(1);
-    expect(errors({ ...asr, busy: [{ start: '2026-11-29T15:47:00', end: asr.end }] })).toHaveLength(1);
+    expect(errors({ ...asr, parts: [{ start: '2026-11-29T15:47:00', end: asr.end }] })).toHaveLength(1);
   });
 
   it('rejects a window that ends before it starts, or is empty', () => {
@@ -59,24 +82,50 @@ describe('windowSchema', () => {
     expect(errors({ start: asr.start, end: asr.start })).toEqual(['a window must end after it starts']);
   });
 
-  it('rejects an empty busy part', () => {
-    expect(errors({ ...asr, busy: [{ start: asr.start, end: asr.start }] })).toEqual(['a busy part must end after it starts']);
+  it('rejects an empty part', () => {
+    expect(errors({ ...asr, parts: [{ start: asr.start, end: asr.start }] })).toEqual(['a window must end after it starts']);
   });
 
-  it('rejects a busy part outside its window', () => {
-    const outside = { ...asr, busy: [{ start: '2026-11-29T15:00:00+02:00', end: '2026-11-29T16:00:00+02:00' }] };
-    expect(errors(outside)).toEqual(['a busy part must be inside its window']);
+  it('rejects a busy window with parts', () => {
+    expect(errors({ ...asr, busy: true })).toEqual(['a busy window has no parts']);
   });
 
-  it('rejects overlapping busy parts', () => {
+  it('rejects a part outside its window', () => {
+    const outside = { ...asr, parts: [{ start: '2026-11-29T15:00:00+02:00', end: '2026-11-29T16:00:00+02:00' }] };
+    expect(errors(outside)).toEqual(['a part must be inside its window']);
+  });
+
+  it('rejects overlapping parts', () => {
     const overlapping = {
       start: '2026-11-29T09:00:00Z',
       end: '2026-11-29T17:00:00Z',
-      busy: [
+      parts: [
         { start: '2026-11-29T09:00:00Z', end: '2026-11-29T11:00:00Z' },
         { start: '2026-11-29T10:00:00Z', end: '2026-11-29T12:00:00Z' },
       ],
     };
-    expect(errors(overlapping)).toEqual(['busy parts must not overlap']);
+    expect(errors(overlapping)).toEqual(['parts must not overlap']);
+  });
+
+  it('checks parts at every depth', () => {
+    const deep = {
+      start: '2026-11-29T05:00:00Z',
+      end: '2026-11-29T21:00:00Z',
+      parts: [
+        {
+          start: '2026-11-29T09:00:00Z',
+          end: '2026-11-29T17:00:00Z',
+          parts: [
+            { start: '2026-11-29T09:00:00Z', end: '2026-11-29T11:00:00Z', busy: true },
+            { start: '2026-11-29T10:00:00Z', end: '2026-11-29T12:00:00Z', busy: true },
+          ],
+        },
+      ],
+    };
+    const result = windowSchema.safeParse(deep);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map(({ message, path }) => ({ message, path }))).toEqual([
+      { message: 'parts must not overlap', path: ['parts', 0, 'parts'] },
+    ]);
   });
 });

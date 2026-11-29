@@ -13,14 +13,6 @@ export interface Window {
   parts: Window[];
 }
 
-/** A window as written down, before it's parsed. */
-export interface WindowInput {
-  start: string;
-  end: string;
-  busy?: boolean | undefined;
-  parts?: WindowInput[] | undefined;
-}
-
 /**
  * An exact point in time, written as an ISO date and time with an offset,
  * e.g. "2026-11-29T15:47:00+02:00" or "2026-11-29T13:47:00Z".
@@ -33,7 +25,8 @@ const isBefore = (a: Temporal.Instant, b: Temporal.Instant) => Temporal.Instant.
 const whenFieldsParsed = { when: (payload: { issues: readonly unknown[] }) => payload.issues.length === 0 };
 
 // The schema refers to itself for its parts, so TypeScript needs its type spelled out.
-export const windowSchema: z.ZodType<Window, WindowInput> = z
+// It reads unknown input and gives a Window.
+export const windowSchema: z.ZodType<Window> = z
   .object({
     start: instant,
     end: instant,

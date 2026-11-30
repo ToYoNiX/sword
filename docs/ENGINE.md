@@ -8,28 +8,27 @@ its time model. How tasks are fitted into time comes later.
 The engine has one way to describe time: a **window**. A window has:
 
 - a **start** and an **end**
-- **busy**: whether it occupies your time
-- optional **parts**: smaller windows inside it
+- optional **tasks**: the things you do in it (see [TASKS.md](TASKS.md))
 
-A busy window has no parts. A free window's parts lie inside it and don't
-overlap each other. Each part is a window too, so it can be busy or have
-parts of its own.
+A task has a duration and, optionally, an `at` that fixes when it starts.
+Every task must fit inside its window, and tasks with an `at` must not
+overlap each other. Where a task without an `at` goes inside its window is
+up to scheduling, which comes later.
 
-For example, Asr is a free window from the adhan until Maghrib, with a busy
-part for the time you actually spend praying:
-
-```
-prayer.asr        15:47 ──────────────────────────── 18:21
-  praying (busy)  15:47 ── 16:07
-```
-
-Work hours with a lunch break are a free window with two busy parts. The
-break is the gap between them:
+For example, Asr is a window from the adhan until Maghrib, with a 20-minute
+task for praying that can go anywhere in it:
 
 ```
-work              09:00 ──────────────────────────── 17:00
-  morning (busy)  09:00 ──────── 12:00
-  afternoon (busy)                     13:00 ─────── 17:00
+prayer.asr   15:47 ──────────────────────────── 18:21
+  pray       20m, anywhere in the window
+```
+
+Work hours are a window with two four-hour shifts, each fixed with an `at`:
+
+```
+work         09:00 ──────────────────────────── 17:00
+  shift      09:00 ──────────────── 13:00
+  shift                             13:00 ───── 17:00
 ```
 
 The original version called these *anchors*. In the rewrite they're
@@ -41,7 +40,7 @@ they're all windows, handled by the same code:
 
 | Thing | As a window |
 |---|---|
-| A prayer | Adhan to the next prayer, busy while praying |
+| A prayer | Adhan to the next prayer, with a task for praying |
 | A day | Its own start and end, e.g. Fajr until an hour after Isha |
 | A day part | A smaller window, e.g. afternoon 12:00–17:00 |
 | Work hours | 09:00–17:00 |

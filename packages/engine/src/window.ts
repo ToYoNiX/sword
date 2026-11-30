@@ -1,58 +1,41 @@
 import { z } from 'zod';
+import { taskSchema } from './task.ts';
+import { instant, isBefore, whenFieldsParsed } from './time.ts';
 
 /**
- * A window: a start, an end, whether it's busy, and the smaller windows
- * inside it (see docs/ENGINE.md). A busy window has no parts. A free
- * window's parts lie inside it, don't overlap each other, and come out
- * sorted by start. Parts can have parts of their own.
+ * A window: a start, an end, and the tasks inside it (see docs/ENGINE.md).
+ * Every task must fit inside the window. A task with `at` must lie inside it
+ * and not overlap the other tasks with `at`. A task without `at` must be no
+ * longer than the window; where it goes is up to scheduling.
  */
-export interface Window {
-  start: Temporal.Instant;
-  end: Temporal.Instant;
-  busy: boolean;
-  parts: Window[];
-}
-
-/**
- * An exact point in time, written as an ISO date and time with an offset,
- * e.g. "2026-11-29T15:47:00+02:00" or "2026-11-29T13:47:00Z".
- */
-const instant = z.iso.datetime({ offset: true }).transform((text) => Temporal.Instant.from(text));
-
-const isBefore = (a: Temporal.Instant, b: Temporal.Instant) => Temporal.Instant.compare(a, b) < 0;
-
-/** zod still runs an object's checks when a field failed; skip them then, since the times aren't instants. */
-const whenFieldsParsed = { when: (payload: { issues: readonly unknown[] }) => payload.issues.length === 0 };
-
-// The schema refers to itself for its parts, so TypeScript needs its type spelled out.
-// It reads unknown input and gives a Window.
-export const windowSchema: z.ZodType<Window> = z
+export const windowSchema = z
   .object({
     start: instant,
     end: instant,
-    busy: z.boolean().default(false),
-    parts: z.array(z.lazy(() => windowSchema)).default([]),
+    tasks: z.array(taskSchema).default([]),
   })
   .refine(({ start, end }) => isBefore(start, end), {
     message: 'a window must end after it starts',
     path: ['end'],
     ...whenFieldsParsed,
   })
-  .transform((window) => ({
-    ...window,
-    parts: window.parts.toSorted((a, b) => Temporal.Instant.compare(a.start, b.start)),
-  }))
-  .superRefine(({ start, end, busy, parts }, context) => {
-    if (busy && parts.length > 0) {
-      context.addIssue({ code: 'custom', message: 'a busy window has no parts', path: ['parts'] });
-    }
-    parts.forEach((part, i) => {
-      if (isBefore(part.start, start) || isBefore(end, part.end)) {
-        context.addIssue({ code: 'custom', message: 'a part must be inside its window', path: ['parts'] });
+  .superRefine(({ start, end, tasks }, context) => {
+    const fixed: { index: number; start: Temporal.Instant; end: Temporal.Instant }[] = [];
+    tasks.forEach((task, index) => {
+      const taskStart = task.at ?? start;
+      const taskEnd = taskStart.add(task.duration);
+      if (isBefore(taskStart, start) || isBefore(end, taskEnd)) {
+        context.addIssue({ code: 'custom', message: 'a task must fit inside its window', path: ['tasks', index] });
       }
-      const previous = parts[i - 1];
-      if (previous && isBefore(part.start, previous.end)) {
-        context.addIssue({ code: 'custom', message: 'parts must not overlap', path: ['parts'] });
+      if (task.at) fixed.push({ index, start: taskStart, end: taskEnd });
+    });
+    fixed.sort((a, b) => Temporal.Instant.compare(a.start, b.start));
+    fixed.forEach((task, i) => {
+      const previous = fixed[i - 1];
+      if (previous && isBefore(task.start, previous.end)) {
+        context.addIssue({ code: 'custom', message: 'tasks must not overlap', path: ['tasks', task.index] });
       }
     });
-  });
+  }, whenFieldsParsed);
+
+export type Window = z.output<typeof windowSchema>;

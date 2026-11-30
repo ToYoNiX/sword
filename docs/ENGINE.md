@@ -54,3 +54,20 @@ day and the start of the next (when you sleep, say) belongs to neither. A day
 part is just a window that happens to sit inside a day. With one model, every
 feature built for windows works for all of them, and so does anything a
 plugin adds later.
+
+## Config
+
+The engine doesn't read anything from the system, such as the clock or the
+time zone, so whoever runs it passes in a config. For now it holds one
+setting:
+
+- **`timeZone`**: your time zone, as an IANA name like `Africa/Cairo`.
+
+```json
+{ "timeZone": "Africa/Cairo" }
+```
+
+Windows and tasks use exact times with offsets, so they don't need the time
+zone. It's there for turning those times into your local clock and days.
+A fixed offset like `+02:00` isn't accepted, since it doesn't follow
+daylight saving.

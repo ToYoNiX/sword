@@ -54,3 +54,18 @@ day and the start of the next (when you sleep, say) belongs to neither. A day
 part is just a window that happens to sit inside a day. With one model, every
 feature built for windows works for all of them, and so does anything a
 plugin adds later.
+
+## Config
+
+The engine doesn't read anything from the system, such as the clock or the
+time zone, so whoever runs it passes in a config. For now it holds one
+setting:
+
+- **`timeZone`**: your time zone, as an IANA name like `Africa/Cairo`. It's
+  required. Without it the engine stops with an error instead of guessing.
+
+```json
+{ "timeZone": "Africa/Cairo" }
+```
+
+How the engine handles time zones is in [TIMEZONE.md](TIMEZONE.md).

@@ -33,6 +33,7 @@ things and look up how the first version did something.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): setting up the dev shell.
 - [docs/ENGINE.md](docs/ENGINE.md): the engine's time model, built on windows.
 - [docs/TASKS.md](docs/TASKS.md): what a task is so far.
+- [docs/TIMEZONE.md](docs/TIMEZONE.md): how the engine handles time zones.
 - `packages/engine`: the engine, the first package rebuilt.
 
 ## Running the tests
